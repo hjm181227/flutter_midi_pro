@@ -151,17 +151,20 @@ public class FlutterMidiProPlugin: NSObject, FlutterPlugin {
         let program = args["program"] as! Int
         let soundfontSampler = soundfontSamplers[sfId]![channel]
         let soundfontUrl = soundfontURLs[sfId]!
+        let isPercussion = (bank == 128)
+        let bankMSB: UInt8 = isPercussion ? UInt8(kAUSampler_DefaultPercussionBankMSB) : UInt8(kAUSampler_DefaultMelodicBankMSB)
+        let bankLSB: UInt8 = isPercussion ? 0 : UInt8(bank)
         do {
-            let isPercussion = (bank == 128)
-            let bankMSB: UInt8 = isPercussion ? UInt8(kAUSampler_DefaultPercussionBankMSB) : UInt8(kAUSampler_DefaultMelodicBankMSB)
-            let bankLSB: UInt8 = isPercussion ? 0 : UInt8(bank)
-            
             try soundfontSampler.loadSoundBankInstrument(at: soundfontUrl, program: UInt8(program), bankMSB: bankMSB, bankLSB: bankLSB)
         } catch {
             result(FlutterError(code: "SOUND_FONT_LOAD_FAILED2", message: "Failed to load soundfont", details: nil))
             return
         }
-        soundfontSampler.sendProgramChange(UInt8(program), bankMSB: UInt8(kAUSampler_DefaultMelodicBankMSB), bankLSB: UInt8(bank), onChannel: UInt8(channel))
+        // Use the SAME bank as the load above. The upstream code hardcoded the
+        // melodic MSB (121) + bankLSB=bank here, which for percussion (bank 128)
+        // sent an invalid melodic program change that clobbered the just-loaded
+        // drum kit — so drum kits played as melodic instruments on iOS.
+        soundfontSampler.sendProgramChange(UInt8(program), bankMSB: bankMSB, bankLSB: bankLSB, onChannel: UInt8(channel))
         result(nil)
     case "playNote":
         let args = call.arguments as! [String: Any]
